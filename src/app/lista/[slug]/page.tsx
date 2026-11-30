@@ -31,9 +31,14 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 
   const brand = list.brand_name?.trim();
-  const pageTitle = brand ? `Lista ${list.title} — ${brand}` : `Lista ${list.title}`;
+  const pageTitle =
+    list.og_title?.trim() || (brand ? `Lista ${list.title} — ${brand}` : `Lista ${list.title}`);
   const pageDesc =
-    list.description?.trim() || `${list.women_label} / ${list.men_label}`;
+    list.og_description?.trim() ||
+    list.description?.trim() ||
+    `${list.women_label} / ${list.men_label}`;
+  const ogImage = list.og_image_url?.trim() || null;
+  const images = ogImage ? [{ url: ogImage, width: 1200, height: 630 }] : undefined;
 
   return {
     title: pageTitle,
@@ -42,11 +47,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       title: pageTitle,
       description: pageDesc,
       type: "website",
+      images,
     },
     twitter: {
-      card: "summary",
+      card: ogImage ? "summary_large_image" : "summary",
       title: pageTitle,
       description: pageDesc,
+      images: ogImage ? [ogImage] : undefined,
     },
   };
 }

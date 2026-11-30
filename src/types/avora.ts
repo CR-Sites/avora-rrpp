@@ -166,6 +166,10 @@ export interface GuestlistAvora {
   event_date: string | null;
   rrpp_name: string;
   description: string | null;
+  sheet_url: string | null;
+  og_title: string | null;
+  og_description: string | null;
+  og_image_url: string | null;
   women_label: string;
   men_label: string;
   women_cap: number | null;
@@ -211,6 +215,9 @@ export interface PublicGuestlistConfig {
   event_date: string | null;
   rrpp_name: string;
   description: string | null;
+  og_title: string | null;
+  og_description: string | null;
+  og_image_url: string | null;
   women_label: string;
   men_label: string;
   women_cap: number | null;

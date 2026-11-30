@@ -8,6 +8,7 @@ import { parseUserAgent, resolveServerGeo } from "@/lib/telemetry";
 import { AVORA_ANON_COOKIE, AVORA_MEMBER_COOKIE } from "@/lib/cookies";
 import RedirectBridgeClient from "@/components/RedirectBridgeClient";
 import { SonicPulseSvg } from "@/components/AvoraIcons";
+import { fetchTargetOpenGraph } from "@/lib/og-scraper";
 
 export const dynamic = "force-dynamic";
 
@@ -17,14 +18,30 @@ interface ResolvedLink {
   title: string;
   event_name: string | null;
   target_url: string;
-  og_title: string;
-  og_description: string;
+  og_title: string | null;
+  og_description: string | null;
   og_image_url: string | null;
 }
 
 interface PageProps {
   params: Promise<{ slug: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+async function resolveDisplayOpenGraph(link: ResolvedLink) {
+  const needsScrape = !link.og_title || !link.og_description || !link.og_image_url;
+  const scraped = needsScrape ? await fetchTargetOpenGraph(link.target_url, 2500) : null;
+
+  const finalTitle = link.og_title || scraped?.title || link.title;
+  const finalDescription =
+    link.og_description || scraped?.description || "Acceso oficial verificado";
+  const finalImage = link.og_image_url || scraped?.image || null;
+
+  return {
+    title: finalTitle,
+    description: finalDescription,
+    image: finalImage,
+  };
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
@@ -40,22 +57,23 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     };
   }
 
-  const images = link.og_image_url ? [{ url: link.og_image_url }] : undefined;
+  const og = await resolveDisplayOpenGraph(link);
+  const images = og.image ? [{ url: og.image, width: 1200, height: 630 }] : undefined;
 
   return {
-    title: link.og_title || link.title,
-    description: link.og_description || "Acceso oficial verificado",
+    title: og.title,
+    description: og.description,
     openGraph: {
-      title: link.og_title || link.title,
-      description: link.og_description || "Acceso oficial verificado",
+      title: og.title,
+      description: og.description,
       type: "website",
       images,
     },
     twitter: {
-      card: link.og_image_url ? "summary_large_image" : "summary",
-      title: link.og_title || link.title,
-      description: link.og_description || "Acceso oficial verificado",
-      images: link.og_image_url ? [link.og_image_url] : undefined,
+      card: og.image ? "summary_large_image" : "summary",
+      title: og.title,
+      description: og.description,
+      images: og.image ? [og.image] : undefined,
     },
   };
 }
@@ -158,12 +176,13 @@ export default async function GoRedirectPage({ params, searchParams }: PageProps
 
   // WhatsApp / Social Preview Bots: Serve static OpenGraph preview page without JS redirect
   if (uaInfo.is_bot) {
+    const og = await resolveDisplayOpenGraph(link);
     return (
       <main className="min-h-screen flex items-center justify-center bg-avora-bg text-white p-6">
         <div className="max-w-sm text-center space-y-3">
           <SonicPulseSvg className="w-10 h-10 mx-auto text-violet-400" />
-          <h1 className="text-xl font-bold">{link.og_title || link.title}</h1>
-          <p className="text-sm text-zinc-400">{link.og_description}</p>
+          <h1 className="text-xl font-bold">{og.title}</h1>
+          <p className="text-sm text-zinc-400">{og.description}</p>
         </div>
       </main>
     );

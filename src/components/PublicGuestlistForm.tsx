@@ -262,6 +262,17 @@ export default function PublicGuestlistForm({ config, rrppOverride }: Props) {
       <div className="w-full max-w-md mx-auto">
         {/* Top Event Header */}
         <div className="flex flex-col items-center text-center mb-6">
+          {config.og_image_url && (
+            <div className="w-full aspect-[1200/630] rounded-2xl overflow-hidden border border-avora-border bg-zinc-950 mb-4 shadow-xl shadow-black/50">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={config.og_image_url}
+                alt={config.title}
+                className="w-full h-full object-cover"
+              />
+            </div>
+          )}
+
           {config.brand_name && config.brand_name.trim().length > 0 && (
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full border border-violet-500/30 bg-violet-950/25 mb-3">
               <SonicPulseSvg className="w-4 h-4 text-violet-400" />

@@ -22,6 +22,8 @@ import {
   Smartphone,
   Share2,
   X,
+  Loader2,
+  Sparkles,
 } from "lucide-react";
 import type { ClickAvora, LinkAvora } from "@/types/avora";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -31,6 +33,7 @@ import { formatArClickTime, formatArFullDateTime, getArHour } from "@/lib/dateti
 import { formatLocationLabel, maskEmail, maskName } from "@/lib/geo-labels";
 import { WhatsAppSvg } from "@/components/AvoraIcons";
 import TelemetryModal from "./TelemetryModal";
+import ImageUploader from "./ImageUploader";
 
 interface Props {
   links: LinkAvora[];
@@ -75,6 +78,8 @@ export default function LinksPanel({
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [fetchingOg, setFetchingOg] = useState(false);
+  const [ogFetchStatus, setOgFetchStatus] = useState<string | null>(null);
 
   const selectedLink = useMemo(
     () => (selectedLinkId === "all" ? null : links.find((l) => l.id === selectedLinkId) || null),
@@ -223,6 +228,7 @@ export default function LinksPanel({
     setOgImageUrl("");
     setIsActive(true);
     setFormError(null);
+    setOgFetchStatus(null);
     setEditorOpen(true);
   };
 
@@ -237,7 +243,38 @@ export default function LinksPanel({
     setOgImageUrl(link.og_image_url || "");
     setIsActive(link.is_active);
     setFormError(null);
+    setOgFetchStatus(null);
     setEditorOpen(true);
+  };
+
+  const handlePullDestinationOg = async () => {
+    const raw = targetUrl.trim();
+    if (!raw) {
+      setOgFetchStatus("Ingresá primero la URL destino arriba.");
+      return;
+    }
+    setFetchingOg(true);
+    setOgFetchStatus(null);
+    try {
+      const res = await fetch(`/api/og-preview?url=${encodeURIComponent(raw)}`);
+      const json = await res.json();
+      if (!res.ok || !json.ok) {
+        throw new Error(json.error || "No pudimos leer datos del link destino.");
+      }
+      if (!ogTitle.trim() && json.title) setOgTitle(json.title);
+      if (!ogDescription.trim() && json.description) setOgDescription(json.description);
+      if (!ogImageUrl.trim() && json.image) setOgImageUrl(json.image);
+
+      if (!json.title && !json.description && !json.image) {
+        setOgFetchStatus("La web destino no expuso metadatos OpenGraph públicos.");
+      } else {
+        setOgFetchStatus("Datos importados del link destino (los campos ya escritos se respetaron).");
+      }
+    } catch (err) {
+      setOgFetchStatus(err instanceof Error ? err.message : "Error leyendo el link destino.");
+    } finally {
+      setFetchingOg(false);
+    }
   };
 
   const handleSaveLink = async (e: React.FormEvent) => {
@@ -1033,18 +1070,45 @@ export default function LinksPanel({
 
               {/* WhatsApp OpenGraph Card Section */}
               <div className="rounded-xl border border-avora-border bg-avora-bg/60 p-3.5 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold uppercase tracking-wider text-violet-300 text-[11px]">
                     Vista Previa en WhatsApp (Opcional)
                   </span>
-                  <ExternalLink className="w-3.5 h-3.5 text-violet-400" />
+                  <button
+                    type="button"
+                    disabled={fetchingOg || !targetUrl.trim()}
+                    onClick={handlePullDestinationOg}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-500/10 hover:bg-cyan-500/20 disabled:opacity-40 px-2.5 py-1 text-[11px] font-medium text-cyan-300 transition-colors"
+                  >
+                    {fetchingOg ? (
+                      <>
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <span>Leyendo destino...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-3 h-3" />
+                        <span>Traer del link destino</span>
+                      </>
+                    )}
+                  </button>
                 </div>
+
+                <p className="text-[11px] text-zinc-400 leading-relaxed">
+                  Si dejás título, descripción o imagen vacíos, al compartirse en WhatsApp se toman automáticamente del link de destino (ej. Bombo).
+                </p>
+
+                {ogFetchStatus && (
+                  <p className="text-[11px] text-cyan-300 bg-cyan-950/30 border border-cyan-500/30 rounded-lg px-2.5 py-1.5">
+                    {ogFetchStatus}
+                  </p>
+                )}
 
                 <div>
                   <label className="block text-zinc-400 mb-1">Título en tarjeta de WhatsApp</label>
                   <input
                     type="text"
-                    placeholder={title || "Ej: Últimos Early Birds Oficiales"}
+                    placeholder="Vacío = toma el título del link destino"
                     value={ogTitle}
                     onChange={(e) => setOgTitle(e.target.value)}
                     className="w-full rounded-lg border border-avora-border bg-avora-bg px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
@@ -1055,23 +1119,23 @@ export default function LinksPanel({
                   <label className="block text-zinc-400 mb-1">Bajada / Descripción corta</label>
                   <input
                     type="text"
-                    placeholder="Ej: Acceso oficial por lista de públicas — Cupos limitados"
+                    placeholder="Vacío = toma la descripción del link destino"
                     value={ogDescription}
                     onChange={(e) => setOgDescription(e.target.value)}
                     className="w-full rounded-lg border border-avora-border bg-avora-bg px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
                   />
                 </div>
 
-                <div>
-                  <label className="block text-zinc-400 mb-1">URL de Imagen / Flyer (Opcional)</label>
-                  <input
-                    type="url"
-                    placeholder="https://.../flyer.jpg"
-                    value={ogImageUrl}
-                    onChange={(e) => setOgImageUrl(e.target.value)}
-                    className="w-full rounded-lg border border-avora-border bg-avora-bg px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
-                  />
-                </div>
+                <ImageUploader
+                  folder="links"
+                  value={ogImageUrl}
+                  onChange={setOgImageUrl}
+                  previewTitle={ogTitle || title || "Título automático del link destino"}
+                  previewDescription={
+                    ogDescription || "Descripción automática del link destino"
+                  }
+                  previewDomain={`/go/${slugifyText(slug || title) || "..."}`}
+                />
               </div>
 
               <label className="flex items-center gap-2.5 cursor-pointer pt-1">
