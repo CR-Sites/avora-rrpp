@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { Crosshair, Globe, Layers, MapPin, MousePointerClick, Users } from "lucide-react";
+import { Crosshair, Globe, Layers, MapPin, MousePointerClick, ShieldCheck, Users } from "lucide-react";
 import type { ClickAvora, InterestOption, LinkAvora, MemberAvora } from "@/types/avora";
 import { formatLocationLabel, maskEmail, maskName, maskPhone } from "@/lib/geo-labels";
 import { formatArDateTimeShort } from "@/lib/datetime";
@@ -41,8 +41,92 @@ interface LocationCluster {
   recentItems: ZoneItem[];
 }
 
-const CARTO_API_KEY = process.env.NEXT_PUBLIC_CARTO_API_KEY?.trim() || "";
+interface MapQuotaInfo {
+  used: number;
+  limit: number;
+  remaining: number;
+  period: string;
+  provider: "carto" | "openfreemap";
+}
+
 const OPENFREEMAP_DARK_STYLE = "https://tiles.openfreemap.org/styles/dark";
+
+function buildCartoProxyStyle(): maplibregl.StyleSpecification {
+  return {
+    version: 8,
+    sources: {
+      "carto-dark-raster": {
+        type: "raster",
+        tiles: ["/api/map/tile/{z}/{x}/{y}"],
+        tileSize: 256,
+        minzoom: 3,
+        maxzoom: 14,
+      },
+    },
+    layers: [
+      {
+        id: "carto-dark-base",
+        type: "raster",
+        source: "carto-dark-raster",
+        paint: {
+          "raster-fade-duration": 0,
+        },
+      },
+    ],
+  };
+}
+
+function buildHeatmapGeoJson(clusterList: LocationCluster[]): GeoJSON.FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: clusterList.map((c) => ({
+      type: "Feature",
+      properties: { weight: c.totalCount, label: c.label },
+      geometry: { type: "Point", coordinates: [c.lon, c.lat] },
+    })),
+  };
+}
+
+function ensureHeatmapLayer(map: maplibregl.Map, clusterList: LocationCluster[]) {
+  if (!map.getSource("avora-heat")) {
+    map.addSource("avora-heat", {
+      type: "geojson",
+      data: buildHeatmapGeoJson(clusterList),
+    });
+  } else {
+    const src = map.getSource("avora-heat") as maplibregl.GeoJSONSource | undefined;
+    src?.setData(buildHeatmapGeoJson(clusterList));
+  }
+
+  if (!map.getLayer("avora-heatmap-layer")) {
+    map.addLayer({
+      id: "avora-heatmap-layer",
+      type: "heatmap",
+      source: "avora-heat",
+      paint: {
+        "heatmap-weight": ["interpolate", ["linear"], ["get", "weight"], 1, 0.35, 15, 1],
+        "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 0, 1, 13, 2.2],
+        "heatmap-color": [
+          "interpolate",
+          ["linear"],
+          ["heatmap-density"],
+          0,
+          "rgba(139, 92, 246, 0)",
+          0.25,
+          "rgba(139, 92, 246, 0.42)",
+          0.55,
+          "rgba(6, 182, 212, 0.72)",
+          0.85,
+          "rgba(167, 139, 250, 0.9)",
+          1,
+          "rgba(244, 244, 248, 0.95)",
+        ],
+        "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 3, 22, 11, 48],
+        "heatmap-opacity": 0.85,
+      },
+    });
+  }
+}
 
 export default function LiveMapPanel({
   members,
@@ -56,10 +140,14 @@ export default function LiveMapPanel({
   const [linkFilter, setLinkFilter] = useState<string>("all");
   const [selectedClusterKey, setSelectedClusterKey] = useState<string | null>(null);
   const [mapReady, setMapReady] = useState(false);
+  const [quotaInfo, setQuotaInfo] = useState<MapQuotaInfo | null>(null);
+  const [activeProvider, setActiveProvider] = useState<"carto" | "openfreemap">("carto");
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<maplibregl.Map | null>(null);
   const markersRef = useRef<maplibregl.Marker[]>([]);
+  const clustersRef = useRef<LocationCluster[]>([]);
+  const switchedToFallbackRef = useRef(false);
 
   // Filter & cluster geo-located members + human clicks
   const clusters = useMemo<LocationCluster[]>(() => {
@@ -170,14 +258,13 @@ export default function LiveMapPanel({
       if (!map) return;
 
       if (targetClusters.length === 0) {
-        map.flyTo({ center: [-58.2, -34.75], zoom: 8, duration: 700 });
+        map.jumpTo({ center: [-58.2, -34.75], zoom: 8 });
         return;
       }
       if (targetClusters.length === 1) {
-        map.flyTo({
+        map.jumpTo({
           center: [targetClusters[0].lon, targetClusters[0].lat],
           zoom: 11,
-          duration: 750,
         });
         return;
       }
@@ -185,92 +272,109 @@ export default function LiveMapPanel({
       for (const c of targetClusters) {
         bounds.extend([c.lon, c.lat]);
       }
-      map.fitBounds(bounds, { padding: 64, maxZoom: 12, duration: 750 });
+      map.fitBounds(bounds, { padding: 64, maxZoom: 12, duration: 0 });
     },
     []
   );
 
-  // Initialize MapLibre instance once
+  useEffect(() => {
+    clustersRef.current = clusters;
+  }, [clusters]);
+
+  const refreshQuotaStatus = useCallback(async () => {
+    try {
+      const res = await fetch("/api/map/status", { cache: "no-store" });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (!data?.ok) return null;
+      const nextInfo: MapQuotaInfo = {
+        used: Number(data.used ?? 0),
+        limit: Number(data.limit ?? 2000),
+        remaining: Number(data.remaining ?? 0),
+        period: String(data.period ?? ""),
+        provider: data.provider === "carto" ? "carto" : "openfreemap",
+      };
+      setQuotaInfo(nextInfo);
+      if (!switchedToFallbackRef.current) {
+        setActiveProvider(nextInfo.provider);
+      }
+      return nextInfo;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // Initialize MapLibre instance once using server quota status
   useEffect(() => {
     const container = mapContainerRef.current;
     if (!container || mapInstanceRef.current) return;
 
-    const encodedKey = CARTO_API_KEY ? encodeURIComponent(CARTO_API_KEY) : "";
-    const styleUrl = encodedKey
-      ? `https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json?key=${encodedKey}`
-      : OPENFREEMAP_DARK_STYLE;
+    let cancelled = false;
+    let statusRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const map = new maplibregl.Map({
-      container,
-      style: styleUrl,
-      center: [-58.2, -34.75],
-      zoom: 8,
-      attributionControl: false,
-      transformRequest: encodedKey
-        ? (url) => {
-            if (url.includes("cartocdn.com") && !url.includes("key=")) {
-              const sep = url.includes("?") ? "&" : "?";
-              return { url: `${url}${sep}key=${encodedKey}` };
-            }
-            return { url };
-          }
-        : undefined,
-    });
+    const initMap = async () => {
+      const status = await refreshQuotaStatus();
+      if (cancelled || !mapContainerRef.current || mapInstanceRef.current) return;
 
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+      const useCarto = status?.provider === "carto";
+      switchedToFallbackRef.current = !useCarto;
+      setActiveProvider(useCarto ? "carto" : "openfreemap");
 
-    map.on("load", () => {
-      if (!map.getSource("avora-heat")) {
-        map.addSource("avora-heat", {
-          type: "geojson",
-          data: { type: "FeatureCollection", features: [] },
-        });
-      }
+      const map = new maplibregl.Map({
+        container: mapContainerRef.current,
+        style: useCarto ? buildCartoProxyStyle() : OPENFREEMAP_DARK_STYLE,
+        center: [-58.2, -34.75],
+        zoom: 8,
+        minZoom: 3,
+        maxZoom: 14,
+        maxTileCacheSize: 500,
+        attributionControl: false,
+      });
 
-      if (!map.getLayer("avora-heatmap-layer")) {
-        map.addLayer({
-          id: "avora-heatmap-layer",
-          type: "heatmap",
-          source: "avora-heat",
-          paint: {
-            "heatmap-weight": ["interpolate", ["linear"], ["get", "weight"], 1, 0.35, 15, 1],
-            "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 0, 1, 13, 2.2],
-            "heatmap-color": [
-              "interpolate",
-              ["linear"],
-              ["heatmap-density"],
-              0,
-              "rgba(139, 92, 246, 0)",
-              0.25,
-              "rgba(139, 92, 246, 0.42)",
-              0.55,
-              "rgba(6, 182, 212, 0.72)",
-              0.85,
-              "rgba(167, 139, 250, 0.9)",
-              1,
-              "rgba(244, 244, 248, 0.95)",
-            ],
-            "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 3, 22, 11, 48],
-            "heatmap-opacity": 0.85,
-          },
-        });
-      }
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
 
-      setMapReady(true);
-    });
+      map.on("load", () => {
+        ensureHeatmapLayer(map, clustersRef.current);
+        setMapReady(true);
+        statusRefreshTimer = setTimeout(() => {
+          void refreshQuotaStatus();
+        }, 1200);
+      });
 
-    mapInstanceRef.current = map;
+      map.on("error", (ev) => {
+        const err = ev?.error as { status?: number } | undefined;
+        if (err?.status === 429 && !switchedToFallbackRef.current) {
+          switchedToFallbackRef.current = true;
+          setActiveProvider("openfreemap");
+          setQuotaInfo((prev) =>
+            prev ? { ...prev, remaining: 0, used: prev.limit, provider: "openfreemap" } : prev
+          );
+          map.setStyle(OPENFREEMAP_DARK_STYLE);
+          map.once("style.load", () => {
+            ensureHeatmapLayer(map, clustersRef.current);
+          });
+        }
+      });
+
+      mapInstanceRef.current = map;
+    };
+
+    void initMap();
 
     return () => {
+      cancelled = true;
+      if (statusRefreshTimer) clearTimeout(statusRefreshTimer);
       for (const m of markersRef.current) {
         m.remove();
       }
       markersRef.current = [];
-      map.remove();
-      mapInstanceRef.current = null;
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.remove();
+        mapInstanceRef.current = null;
+      }
       setMapReady(false);
     };
-  }, []);
+  }, [refreshQuotaStatus]);
 
   // Sync GeoJSON heatmap + interactive DOM markers whenever clusters or selection change
   useEffect(() => {
@@ -279,14 +383,7 @@ export default function LiveMapPanel({
 
     const src = map.getSource("avora-heat") as maplibregl.GeoJSONSource | undefined;
     if (src) {
-      src.setData({
-        type: "FeatureCollection",
-        features: clusters.map((c) => ({
-          type: "Feature",
-          properties: { weight: c.totalCount, label: c.label },
-          geometry: { type: "Point", coordinates: [c.lon, c.lat] },
-        })),
-      });
+      src.setData(buildHeatmapGeoJson(clusters));
     }
 
     for (const marker of markersRef.current) {
@@ -325,10 +422,9 @@ export default function LiveMapPanel({
       el.addEventListener("click", (ev) => {
         ev.stopPropagation();
         setSelectedClusterKey(cluster.key);
-        map.flyTo({
+        map.jumpTo({
           center: [cluster.lon, cluster.lat],
           zoom: Math.max(map.getZoom(), 11),
-          duration: 650,
         });
       });
 
@@ -349,10 +445,9 @@ export default function LiveMapPanel({
     setSelectedClusterKey(cluster.key);
     const map = mapInstanceRef.current;
     if (map) {
-      map.flyTo({
+      map.jumpTo({
         center: [cluster.lon, cluster.lat],
         zoom: Math.max(map.getZoom(), 11),
-        duration: 650,
       });
     }
   };
@@ -456,7 +551,7 @@ export default function LiveMapPanel({
 
           {/* Floating HUD KPIs */}
           <div className="pointer-events-none absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 z-10">
-            <div className="pointer-events-auto inline-flex items-center gap-3 rounded-xl border border-avora-border/90 bg-avora-bg/85 backdrop-blur-md px-3.5 py-2 text-xs shadow-lg">
+            <div className="pointer-events-auto inline-flex flex-wrap items-center gap-3 rounded-xl border border-avora-border/90 bg-avora-bg/85 backdrop-blur-md px-3.5 py-2 text-xs shadow-lg">
               <div className="flex items-center gap-1.5">
                 <Globe className="w-3.5 h-3.5 text-violet-400" />
                 <span className="text-zinc-400">Zonas:</span>
@@ -468,6 +563,23 @@ export default function LiveMapPanel({
                 <span className="text-zinc-400">Puntos:</span>
                 <span className="font-mono font-bold text-white">{totalPoints}</span>
               </div>
+              {quotaInfo && (
+                <>
+                  <span className="text-zinc-700">|</span>
+                  <div className="flex items-center gap-1.5">
+                    <ShieldCheck
+                      className={`w-3.5 h-3.5 ${
+                        activeProvider === "carto" ? "text-emerald-400" : "text-amber-400"
+                      }`}
+                    />
+                    <span className="font-mono text-[11px] text-zinc-300">
+                      {activeProvider === "carto"
+                        ? `CARTO: ${quotaInfo.used} / ${quotaInfo.limit}`
+                        : `Modo Fallback OpenFreeMap (límite ${quotaInfo.limit})`}
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
 
             {clusters.length === 0 && (
@@ -479,7 +591,9 @@ export default function LiveMapPanel({
 
           {/* Subtle Open Source Map Attribution */}
           <div className="pointer-events-none absolute bottom-2 left-3 z-10 text-[10px] text-zinc-500/80 bg-black/50 px-2 py-0.5 rounded">
-            MapLibre • CARTO Dark • OpenStreetMap
+            {activeProvider === "carto"
+              ? "MapLibre • CARTO Dark • OpenStreetMap"
+              : "MapLibre • OpenFreeMap • OpenStreetMap"}
           </div>
         </div>
 
