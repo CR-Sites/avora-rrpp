@@ -38,6 +38,7 @@ interface Props {
   guestlists: GuestlistAvora[];
   entries: GuestlistEntryAvora[];
   defaultRrppName: string;
+  producers?: string[];
   renderedAt: string;
   presentationMode?: boolean;
   onRefresh: () => void;
@@ -64,6 +65,7 @@ export default function GuestlistsPanel({
   guestlists,
   entries,
   defaultRrppName,
+  producers = ["Circus", "The Stable"],
   renderedAt,
   presentationMode = false,
   onRefresh,
@@ -98,6 +100,10 @@ export default function GuestlistsPanel({
   const [womenCap, setWomenCap] = useState("");
   const [menCap, setMenCap] = useState("");
   const [isOpen, setIsOpen] = useState(true);
+  const [showInBio, setShowInBio] = useState(true);
+  const [isFeaturedBio, setIsFeaturedBio] = useState(false);
+  const [producer, setProducer] = useState("");
+  const [venue, setVenue] = useState("");
   const [savingList, setSavingList] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -304,6 +310,10 @@ export default function GuestlistsPanel({
     setWomenCap("");
     setMenCap("");
     setIsOpen(true);
+    setShowInBio(true);
+    setIsFeaturedBio(false);
+    setProducer("");
+    setVenue("");
     setFormError(null);
     setEditorOpen(true);
   };
@@ -324,6 +334,10 @@ export default function GuestlistsPanel({
     setWomenCap(list.women_cap !== null ? String(list.women_cap) : "");
     setMenCap(list.men_cap !== null ? String(list.men_cap) : "");
     setIsOpen(list.is_open && list.status === "active");
+    setShowInBio(list.show_in_bio ?? true);
+    setIsFeaturedBio(list.is_featured_bio ?? false);
+    setProducer(list.producer || "");
+    setVenue(list.venue || "");
     setFormError(null);
     setEditorOpen(true);
   };
@@ -373,6 +387,10 @@ export default function GuestlistsPanel({
         men_cap: parsedMenCap && parsedMenCap > 0 ? parsedMenCap : null,
         is_open: isOpen,
         status: isOpen ? "active" : "closed",
+        show_in_bio: showInBio,
+        is_featured_bio: isFeaturedBio,
+        producer: producer.trim() || null,
+        venue: venue.trim() || null,
         updated_at: new Date().toISOString(),
       };
 
@@ -1400,6 +1418,37 @@ export default function GuestlistsPanel({
                   />
                 </div>
 
+                <div>
+                  <label className="block font-semibold uppercase tracking-wider text-zinc-300 mb-1.5">
+                    Productora (/ian)
+                  </label>
+                  <select
+                    value={producer}
+                    onChange={(e) => setProducer(e.target.value)}
+                    className="w-full rounded-xl border border-avora-border bg-avora-bg px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
+                  >
+                    <option value="">Sin asignar</option>
+                    {producers.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold uppercase tracking-wider text-zinc-300 mb-1.5">
+                    Sede / Lugar (/ian)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ej: La Plata"
+                    value={venue}
+                    onChange={(e) => setVenue(e.target.value)}
+                    className="w-full rounded-xl border border-avora-border bg-avora-bg px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
+                  />
+                </div>
+
                 <div className="sm:col-span-2">
                   <label className="block font-semibold uppercase tracking-wider text-zinc-300 mb-1.5">
                     Texto / Aclaración Pública (Horario límite, etc.)
@@ -1460,15 +1509,37 @@ export default function GuestlistsPanel({
                 </div>
               </div>
 
-              <label className="flex items-center gap-2.5 cursor-pointer pt-1">
-                <input
-                  type="checkbox"
-                  checked={isOpen}
-                  onChange={(e) => setIsOpen(e.target.checked)}
-                  className="rounded border-zinc-700 bg-zinc-900 text-violet-600"
-                />
-                <span className="text-zinc-200 font-medium">Lista abierta (recibiendo anotados)</span>
-              </label>
+              <div className="flex flex-wrap gap-4 pt-1">
+                <label className="flex items-center gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isOpen}
+                    onChange={(e) => setIsOpen(e.target.checked)}
+                    className="rounded border-zinc-700 bg-zinc-900 text-violet-600"
+                  />
+                  <span className="text-zinc-200 font-medium">Lista abierta (recibiendo anotados)</span>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={showInBio}
+                    onChange={(e) => setShowInBio(e.target.checked)}
+                    className="rounded border-zinc-700 bg-zinc-900 text-emerald-500"
+                  />
+                  <span className="text-zinc-200 font-medium">Mostrar en /ian</span>
+                </label>
+
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={isFeaturedBio}
+                    onChange={(e) => setIsFeaturedBio(e.target.checked)}
+                    className="rounded border-zinc-700 bg-zinc-900 text-amber-500"
+                  />
+                  <span className="text-zinc-200 font-medium">Destacar arriba en /ian</span>
+                </label>
+              </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-avora-border">
                 <button

@@ -71,3 +71,43 @@ export function formatArDateOnly(dateStr: string | null | undefined): string {
   if (!m) return dateStr;
   return `${m[3]}/${m[2]}/${m[1]}`;
 }
+
+const AR_WEEKDAYS = ["DOM", "LUN", "MAR", "MIE", "JUE", "VIE", "SAB"] as const;
+const AR_MONTHS = [
+  "ENE",
+  "FEB",
+  "MAR",
+  "ABR",
+  "MAY",
+  "JUN",
+  "JUL",
+  "AGO",
+  "SEP",
+  "OCT",
+  "NOV",
+  "DIC",
+] as const;
+
+/** Parses YYYY-MM-DD deterministically for event cards without locale variance */
+export function formatArEventBadge(
+  dateStr: string | null | undefined
+): { weekday: string; day: string; month: string; full: string } | null {
+  if (!dateStr) return null;
+  const match = dateStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const monthIdx = Number(match[2]) - 1;
+  const dayNum = Number(match[3]);
+  if (monthIdx < 0 || monthIdx > 11 || dayNum < 1 || dayNum > 31) return null;
+
+  const utcDate = new Date(Date.UTC(year, monthIdx, dayNum));
+  const weekday = AR_WEEKDAYS[utcDate.getUTCDay()];
+  const day = String(dayNum).padStart(2, "0");
+  const month = AR_MONTHS[monthIdx];
+  return {
+    weekday,
+    day,
+    month,
+    full: `${weekday} ${day} ${month}`,
+  };
+}

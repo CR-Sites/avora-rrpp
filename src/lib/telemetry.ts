@@ -281,6 +281,22 @@ export function buildWaMeUrl(phone: string, message?: string): string {
   return message ? `${base}?text=${encodeURIComponent(message)}` : base;
 }
 
+export function buildWaMeMessageUrl(phone: string, message?: string): string {
+  const normalized = normalizeWhatsappPhone(phone || "");
+  return buildWaMeUrl(normalized || phone, message);
+}
+
+export function detectTicketingPlatform(targetUrl: string): string {
+  const raw = (targetUrl || "").toLowerCase();
+  if (raw.includes("bombo")) return "Bombo";
+  if (raw.includes("venti.live") || raw.includes("venti.")) return "Venti";
+  if (raw.includes("flashpass")) return "FlashPass";
+  if (raw.includes("passline")) return "Passline";
+  if (raw.includes("allaccess")) return "AllAccess";
+  if (raw.includes("ticketek")) return "Ticketek";
+  return "Entradas";
+}
+
 export function normalizeInstagramHandle(input: string): string {
   let clean = (input || "").trim();
   if (!clean) return "";

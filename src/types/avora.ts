@@ -82,6 +82,13 @@ export interface LinkAvora {
   og_description: string | null;
   og_image_url: string | null;
   is_active: boolean;
+  show_in_bio: boolean;
+  is_featured_bio: boolean;
+  producer: string | null;
+  event_date: string | null;
+  venue: string | null;
+  tag_label: string | null;
+  bio_sort_order: number;
   created_at: string;
   updated_at: string;
 }
@@ -176,6 +183,10 @@ export interface GuestlistAvora {
   men_cap: number | null;
   is_open: boolean;
   status: GuestlistStatus;
+  show_in_bio: boolean;
+  is_featured_bio: boolean;
+  producer: string | null;
+  venue: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -233,4 +244,64 @@ export interface PublicGuestlistConfig {
     whatsapp_phone: string;
     instagram_handle: string | null;
   } | null;
+}
+
+export interface BioProfileAvora {
+  id: number;
+  slug: string;
+  display_name: string;
+  role_badge: string;
+  bio_subtitle: string;
+  avatar_url: string | null;
+  instagram_handle: string;
+  whatsapp_phone: string;
+  whatsapp_cta_label: string;
+  whatsapp_prefill_message: string;
+  group_card_title: string;
+  group_card_subtitle: string;
+  show_group_card: boolean;
+  producers: string[];
+  updated_at: string;
+}
+
+export interface PublicBioHubLink {
+  id: string;
+  slug: string;
+  title: string;
+  event_name: string | null;
+  target_url: string;
+  og_title: string | null;
+  og_description: string | null;
+  og_image_url: string | null;
+  producer: string | null;
+  event_date: string | null;
+  venue: string | null;
+  tag_label: string | null;
+  is_featured_bio: boolean;
+  bio_sort_order: number;
+}
+
+export interface PublicBioHubGuestlist {
+  id: string;
+  slug: string;
+  title: string;
+  event_date: string | null;
+  description: string | null;
+  og_image_url: string | null;
+  women_label: string;
+  men_label: string;
+  women_cap: number | null;
+  men_cap: number | null;
+  women_count: number;
+  men_count: number;
+  producer: string | null;
+  venue: string | null;
+  is_featured_bio: boolean;
+}
+
+export interface PublicBioHubData {
+  profile: BioProfileAvora;
+  is_group_open: boolean;
+  links: PublicBioHubLink[];
+  guestlists: PublicBioHubGuestlist[];
 }

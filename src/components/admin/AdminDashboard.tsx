@@ -17,9 +17,11 @@ import {
   Eye,
   EyeOff,
   ClipboardList,
+  Sparkles,
 } from "lucide-react";
 import type {
   AdminAvora,
+  BioProfileAvora,
   ClickAvora,
   GuestlistAvora,
   GuestlistEntryAvora,
@@ -34,6 +36,7 @@ import MembersPanel from "./MembersPanel";
 import LinksPanel from "./LinksPanel";
 import GuestlistsPanel from "./GuestlistsPanel";
 import SettingsPanel from "./SettingsPanel";
+import BioHubPanel from "./BioHubPanel";
 
 const LiveMapPanel = dynamic(() => import("./LiveMapPanel"), {
   ssr: false,
@@ -55,9 +58,10 @@ interface Props {
   admins: AdminAvora[];
   guestlists: GuestlistAvora[];
   guestlistEntries: GuestlistEntryAvora[];
+  bioProfile: BioProfileAvora;
 }
 
-type ActiveTab = "members" | "links" | "guestlists" | "map" | "settings";
+type ActiveTab = "members" | "links" | "guestlists" | "map" | "bio" | "settings";
 
 export default function AdminDashboard({
   userEmail,
@@ -70,11 +74,13 @@ export default function AdminDashboard({
   admins,
   guestlists,
   guestlistEntries,
+  bioProfile,
 }: Props) {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<ActiveTab>("members");
   const [presentationMode, setPresentationMode] = useState(false);
   const [copiedGate, setCopiedGate] = useState(false);
+  const [copiedBio, setCopiedBio] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const handleRefresh = () => {
@@ -88,6 +94,16 @@ export default function AdminDashboard({
       await navigator.clipboard.writeText(`${window.location.origin}/unirse`);
       setCopiedGate(true);
       setTimeout(() => setCopiedGate(false), 1800);
+    } catch {
+      // Ignore clipboard failure
+    }
+  };
+
+  const handleCopyBioLink = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/ian`);
+      setCopiedBio(true);
+      setTimeout(() => setCopiedBio(false), 1800);
     } catch {
       // Ignore clipboard failure
     }
@@ -180,6 +196,24 @@ export default function AdminDashboard({
                   <>
                     <Eye className="w-3.5 h-3.5 text-zinc-400" />
                     <span>Datos Visibles</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCopyBioLink}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-500/10 hover:bg-cyan-500/20 px-3 py-2 text-xs font-medium text-cyan-200 transition-colors"
+              >
+                {copiedBio ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    <span>/ian Copiado</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Copiar /ian</span>
                   </>
                 )}
               </button>
@@ -319,6 +353,19 @@ export default function AdminDashboard({
 
             <button
               type="button"
+              onClick={() => setActiveTab("bio")}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-all ${
+                activeTab === "bio"
+                  ? "bg-violet-600 text-white shadow-sm"
+                  : "text-zinc-400 hover:text-white"
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Mi Bio /ian</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveTab("settings")}
               className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold whitespace-nowrap transition-all ${
                 activeTab === "settings"
@@ -350,6 +397,7 @@ export default function AdminDashboard({
           <LinksPanel
             links={links}
             clicks={clicks}
+            producers={bioProfile.producers}
             presentationMode={presentationMode}
             onRefresh={handleRefresh}
           />
@@ -360,6 +408,7 @@ export default function AdminDashboard({
             guestlists={guestlists}
             entries={guestlistEntries}
             defaultRrppName={settings.brand_name || "RRPP"}
+            producers={bioProfile.producers}
             renderedAt={renderedAt}
             presentationMode={presentationMode}
             onRefresh={handleRefresh}
@@ -373,6 +422,15 @@ export default function AdminDashboard({
             interests={interests}
             links={links}
             presentationMode={presentationMode}
+          />
+        )}
+
+        {activeTab === "bio" && (
+          <BioHubPanel
+            profile={bioProfile}
+            links={links}
+            guestlists={guestlists}
+            onRefresh={handleRefresh}
           />
         )}
 

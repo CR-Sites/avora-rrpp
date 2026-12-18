@@ -5,6 +5,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import AdminDashboard from "@/components/admin/AdminDashboard";
 import type {
   AdminAvora,
+  BioProfileAvora,
   ClickAvora,
   GuestlistAvora,
   GuestlistEntryAvora,
@@ -27,6 +28,26 @@ const DEFAULT_SETTINGS: SettingsAvora = {
   is_registration_open: true,
   require_bombo_email: true,
   welcome_button_label: "Solicitar Acceso al Grupo",
+  updated_at: new Date().toISOString(),
+};
+
+const DEFAULT_BIO_PROFILE: BioProfileAvora = {
+  id: 1,
+  slug: "ian",
+  display_name: "Ian Fernández",
+  role_badge: "PR Oficial",
+  bio_subtitle: "Circus • The Stable • La Plata",
+  avatar_url: null,
+  instagram_handle: "ianfernandezzz",
+  whatsapp_phone: "5492216059050",
+  whatsapp_cta_label: "Mesas VIP & Consultas",
+  whatsapp_prefill_message:
+    "Hola Ian! Te consulto por entradas / mesas VIP para las próximas fechas.",
+  group_card_title: "Grupo Oficial de Difusión",
+  group_card_subtitle:
+    "Preventas exclusivas, listas free y novedades de Circus y The Stable",
+  show_group_card: true,
+  producers: ["Circus", "The Stable"],
   updated_at: new Date().toISOString(),
 };
 
@@ -79,6 +100,7 @@ export default async function AdminPage() {
     adminsRes,
     guestlistsRes,
     guestlistEntriesRes,
+    bioProfileRes,
   ] = await Promise.all([
     supabase.from("settings_avora").select("*").eq("id", 1).maybeSingle(),
     supabase
@@ -126,6 +148,7 @@ export default async function AdminPage() {
       .select("*")
       .order("created_at", { ascending: true })
       .limit(5000),
+    supabase.from("bio_profile_avora").select("*").eq("id", 1).maybeSingle(),
   ]);
 
   const renderedAt = new Date().toISOString();
@@ -142,6 +165,7 @@ export default async function AdminPage() {
       admins={(adminsRes.data as AdminAvora[] | null) || []}
       guestlists={(guestlistsRes.data as GuestlistAvora[] | null) || []}
       guestlistEntries={(guestlistEntriesRes.data as GuestlistEntryAvora[] | null) || []}
+      bioProfile={(bioProfileRes.data as BioProfileAvora | null) || DEFAULT_BIO_PROFILE}
     />
   );
 }

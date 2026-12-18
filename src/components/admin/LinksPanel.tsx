@@ -38,6 +38,7 @@ import ImageUploader from "./ImageUploader";
 interface Props {
   links: LinkAvora[];
   clicks: ClickAvora[];
+  producers?: string[];
   presentationMode?: boolean;
   onRefresh: () => void;
 }
@@ -55,6 +56,7 @@ function slugifyText(input: string): string {
 export default function LinksPanel({
   links,
   clicks,
+  producers = ["Circus", "The Stable"],
   presentationMode = false,
   onRefresh,
 }: Props) {
@@ -76,6 +78,12 @@ export default function LinksPanel({
   const [ogDescription, setOgDescription] = useState("");
   const [ogImageUrl, setOgImageUrl] = useState("");
   const [isActive, setIsActive] = useState(true);
+  const [showInBio, setShowInBio] = useState(true);
+  const [isFeaturedBio, setIsFeaturedBio] = useState(false);
+  const [producer, setProducer] = useState("");
+  const [eventDate, setEventDate] = useState("");
+  const [venue, setVenue] = useState("");
+  const [tagLabel, setTagLabel] = useState("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [fetchingOg, setFetchingOg] = useState(false);
@@ -227,6 +235,12 @@ export default function LinksPanel({
     setOgDescription("");
     setOgImageUrl("");
     setIsActive(true);
+    setShowInBio(true);
+    setIsFeaturedBio(false);
+    setProducer("");
+    setEventDate("");
+    setVenue("");
+    setTagLabel("");
     setFormError(null);
     setOgFetchStatus(null);
     setEditorOpen(true);
@@ -242,6 +256,12 @@ export default function LinksPanel({
     setOgDescription(link.og_description || "");
     setOgImageUrl(link.og_image_url || "");
     setIsActive(link.is_active);
+    setShowInBio(link.show_in_bio ?? true);
+    setIsFeaturedBio(link.is_featured_bio ?? false);
+    setProducer(link.producer || "");
+    setEventDate(link.event_date || "");
+    setVenue(link.venue || "");
+    setTagLabel(link.tag_label || "");
     setFormError(null);
     setOgFetchStatus(null);
     setEditorOpen(true);
@@ -311,6 +331,12 @@ export default function LinksPanel({
         og_description: ogDescription.trim() || null,
         og_image_url: ogImageUrl.trim() || null,
         is_active: isActive,
+        show_in_bio: showInBio,
+        is_featured_bio: isFeaturedBio,
+        producer: producer.trim() || null,
+        event_date: eventDate.trim() || null,
+        venue: venue.trim() || null,
+        tag_label: tagLabel.trim() || null,
         updated_at: new Date().toISOString(),
       };
 
@@ -1136,6 +1162,85 @@ export default function LinksPanel({
                   }
                   previewDomain={`/go/${slugifyText(slug || title) || "..."}`}
                 />
+              </div>
+
+              {/* Bio-Hub /ian Metadata */}
+              <div className="rounded-xl border border-avora-border bg-avora-bg/60 p-3.5 space-y-3">
+                <span className="block font-semibold uppercase tracking-wider text-cyan-300 text-[11px]">
+                  Organización en /ian (Opcional)
+                </span>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-zinc-400 mb-1">Productora</label>
+                    <select
+                      value={producer}
+                      onChange={(e) => setProducer(e.target.value)}
+                      className="w-full rounded-lg border border-avora-border bg-avora-bg px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
+                    >
+                      <option value="">Sin asignar</option>
+                      {producers.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-zinc-400 mb-1">Fecha del Evento</label>
+                    <input
+                      type="date"
+                      value={eventDate}
+                      onChange={(e) => setEventDate(e.target.value)}
+                      className="w-full rounded-lg border border-avora-border bg-avora-bg px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-zinc-400 mb-1">Sede / Lugar</label>
+                    <input
+                      type="text"
+                      placeholder="Ej: Chacra El Descanso / La Plata"
+                      value={venue}
+                      onChange={(e) => setVenue(e.target.value)}
+                      className="w-full rounded-lg border border-avora-border bg-avora-bg px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-zinc-400 mb-1">Etiqueta (Opcional)</label>
+                    <input
+                      type="text"
+                      placeholder="Ej: SUNSET / EXTENDED SET"
+                      value={tagLabel}
+                      onChange={(e) => setTagLabel(e.target.value)}
+                      className="w-full rounded-lg border border-avora-border bg-avora-bg px-3 py-2 text-xs text-white focus:border-violet-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-4 pt-1">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={showInBio}
+                      onChange={(e) => setShowInBio(e.target.checked)}
+                      className="rounded border-zinc-700 bg-zinc-900 text-emerald-500"
+                    />
+                    <span className="text-zinc-200 font-medium">Mostrar en /ian</span>
+                  </label>
+
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={isFeaturedBio}
+                      onChange={(e) => setIsFeaturedBio(e.target.checked)}
+                      className="rounded border-zinc-700 bg-zinc-900 text-amber-500"
+                    />
+                    <span className="text-zinc-200 font-medium">Destacar arriba en /ian</span>
+                  </label>
+                </div>
               </div>
 
               <label className="flex items-center gap-2.5 cursor-pointer pt-1">
